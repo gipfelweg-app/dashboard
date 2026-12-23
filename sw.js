@@ -1,5 +1,5 @@
 // Hält die leere Hülle der App bereit, damit sie auch ohne Internet aufgeht. Deine Daten laufen nicht hier durch.
-const LAGER = 'huelle-1113275e5b', TEILE = ['./', 'handy.css', 'verbindung.js', 'verstehen.js', 'gewohnheiten.js', 'szene.js', 'handy.js', 'app.webmanifest', 'symbol-192.png'];
+const LAGER = 'huelle-78a80aa2c2', TEILE = ['./', 'handy.css', 'verbindung.js', 'verstehen.js', 'gewohnheiten.js', 'szene.js', 'orte.js', 'handy.js', 'app.webmanifest', 'symbol-192.png'];
 addEventListener('install', e => { skipWaiting(); e.waitUntil(caches.open(LAGER).then(l => l.addAll(TEILE.map(t => new Request(t, { cache: 'reload' }))))); });
 addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(n => n !== LAGER).map(n => caches.delete(n)))).then(() => clients.claim())));
 addEventListener('fetch', e => {

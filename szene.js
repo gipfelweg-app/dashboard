@@ -1,7 +1,7 @@
 /* Die Berglandschaft: Himmel nach Uhrzeit, Weg zum Gipfel = Lernfortschritt */
 const RUHIG = matchMedia('(prefers-reduced-motion:reduce)').matches;
 const Szene = (() => {
-  let still = false, weiter = null; // weiter setzt bewegen(), sobald etwas läuft
+  let still = false, weiter = null, neige = () => { }; // weiter setzt bewegen(), sobald etwas läuft
   const url = new URLSearchParams(location.search);
   // Hell oder dunkel: am Handy gibt die Claude-App es vor, am Laptop der Knopf oben rechts
   const wunsch = () => { const t = document.documentElement.dataset.theme; if (t) return t === 'dark' ? 'dunkel' : 'hell'; try { return localStorage.licht; } catch { return undefined; } };
@@ -44,42 +44,60 @@ const Szene = (() => {
   let zufall = 7; const z = () => (zufall = (zufall * 16807) % 2147483647) / 2147483647;
   const svg = document.querySelector('#szene'), kopf = document.querySelector('#berg');
   let weg, laenge, pos = 0, ziel = 0, lauf = 0, wetterCode = null, wind = 0;
-  const LAGER = [.17, .34, .52, .69, .85];
+  const LAGER = [.17, .345, .515, .69, .86];
+  // Vorberg: Auf seinem Rücken läuft der erste Teil des Wegs, sonst hingen Weg und Zelte in der Luft
+  const VORBERG = 'M250 832 C340 846 430 822 530 790 C640 755 700 722 790 718 C880 714 930 690 930 660 C990 706 1080 742 1190 776 C1300 808 1400 822 1500 842 L1500 900 L250 900 Z';
+  const VORSCHATTEN = 'M930 660 C990 706 1080 742 1190 776 C1300 808 1400 822 1500 842 L1500 900 L1010 900 C1030 840 930 800 960 740 C972 712 946 690 930 660 Z';
+  // Echte Mondphase: 0 Neumond, .5 Vollmond
+  const mond = () => { const p = ((datum() - Date.UTC(2000, 0, 6, 18, 14)) / 864e5 / 29.530588) % 1; return p < 0 ? p + 1 : p; };
+  const mondform = r => { const p = mond(), k = Math.cos(2 * Math.PI * p), zu = p < .5; return `M0 ${-r}A${r} ${r} 0 0 ${zu ? 1 : 0} 0 ${r}A${Math.abs(k * r).toFixed(1)} ${r} 0 0 ${(k > 0) === zu ? 0 : 1} 0 ${-r}Z`; };
 
   function bauen() {
     const sterne = Array.from({ length: 140 }, () => { const x = z() * 2840 - 620, yy = z() * 560; return x < 760 && yy > 150 && yy < 500 ? '' : `<circle class="stern" cx="${x}" cy="${yy}" r="${.8 + z() * 1.7}" style="animation-delay:${-z() * 4}s"/>`; }).join('');
-    const wolke = (x, yy, s, d) => `<g transform="translate(${x} ${yy}) scale(${s})"><g class="wolke" style="animation-delay:${d}s"><path d="M0 40c-26 0-34-34-6-38C2-26 44-34 58-8 78-24 112-8 106 14c26 2 22 26 0 26z"/></g></g>`;
+    const wolke = (x, yy, s, d) => `<g transform="translate(${x} ${yy}) scale(${s})"><g class="wolke" style="animation-delay:${d}s"><g data-spiel="wolke"><path d="M-4 42c-30 0-36-36-8-40C-10-22 26-40 50-14 66-34 108-24 106 4c30 0 32 38 4 38z"/><path d="M-20 32c8 8 20 10 30 10h100c12 0 20-6 22-14-30 10-110 12-152 4z" fill="#8fb2cc" opacity=".35"/></g></g></g>`;
     let hinten = '', vorn = '';
-    for (let i = -15; i < 56; i++) { const x = i * 40 + z() * 26; if (x > 84 && x < 270) continue; hinten += tanne(x, 34 + z() * 30, 806 + 14 * Math.sin(x / 190), '--wald'); }
+    for (let i = -15; i < 56; i++) { const x = i * 40 + z() * 26; if ((x > 84 && x < 270) || (x > 340 && x < 940)) continue; hinten += tanne(x, 34 + z() * 30, 806 + 14 * Math.sin(x / 190), '--wald'); }
     for (const [x, h] of [[-90, 104], [-190, 158], [-300, 120], [-420, 166], [-540, 128], [1710, 150], [1820, 112], [1950, 164], [2080, 124], [2180, 158], [28, 150], [92, 118], [150, 86], [1330, 96], [1402, 140], [1478, 108], [1546, 168], [1608, 130]]) vorn += tanne(x, h, 956, '--wald2');
     const blumen = Array.from({ length: 46 }, (_, i) => { const x = 330 + z() * 1240, g = 838 + z() * 70, f = ['#ffd35c', '#ff8fb0', '#ffffff', '#b79bff'][i % 4]; return `<g class="blume" data-ab="${(.25 + z() * .7).toFixed(2)}" transform="translate(${x.toFixed(0)} ${g.toFixed(0)}) scale(${(.8 + z() * .7).toFixed(2)})"><path d="M0 0V-13" stroke="#2f8f63" stroke-width="2.500"/><g fill="${f}"><circle cx="-4" cy="-15" r="3.600"/><circle cx="4" cy="-15" r="3.600"/><circle cy="-19" r="3.600"/><circle cy="-11" r="3.600"/></g><circle cy="-15" r="2.400" fill="#f0a030"/></g>`; }).join('');
     svg.innerHTML = `
 <defs>
  <linearGradient id="himmel" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--h1)"/><stop offset=".62" style="stop-color:var(--h2)"/><stop offset="1" style="stop-color:var(--h3)"/></linearGradient>
+ <linearGradient id="hanglicht" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".2"/><stop offset=".55" stop-color="#fff" stop-opacity=".03"/><stop offset="1" stop-color="#000" stop-opacity=".12"/></linearGradient>
+ <linearGradient id="dunst" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--h3)" stop-opacity="0"/><stop offset="1" style="stop-color:var(--h3)" stop-opacity=".38"/></linearGradient>
  <radialGradient id="schein"><stop offset="0" style="stop-color:var(--gestirn)" stop-opacity=".55"/><stop offset="1" style="stop-color:var(--gestirn)" stop-opacity="0"/></radialGradient>
 </defs>
 <rect x="-620" y="-700" width="2840" height="720" style="fill:var(--h1)"/><rect x="-620" width="2840" height="960" fill="url(#himmel)"/>
 <g id="sterne" fill="#fff">${sterne}</g>
-<g id="gestirn"><circle r="150" fill="url(#schein)"/><circle r="44" fill="var(--gestirn)"/><g id="krater" fill="#e6d9ae"><circle cx="-13" cy="-9" r="8"/><circle cx="14" cy="12" r="11"/><circle cx="10" cy="-19" r="5"/></g></g>
+<g id="gestirn"><circle r="150" fill="url(#schein)"/><g data-spiel="gestirn"><circle id="scheibe" r="44" fill="var(--gestirn)"/><g id="krater"><path fill="var(--gestirn)" d="${mondform(44)}"/><g fill="#d9c995" opacity=".55"><circle cx="-13" cy="-9" r="8"/><circle cx="14" cy="12" r="11"/><circle cx="10" cy="-19" r="5"/><circle cx="-16" cy="17" r="5"/></g></g></g></g>
+<g id="schnuppe" opacity="0"><path d="M0 0L-120 -46" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".7"/><circle r="4" fill="#fff"/></g>
 <g class="lage" data-t="6"><g fill="#fff" id="wolken" opacity=".8">${wolke(120, 560, 1.2, -20)}${wolke(720, 330, .9, -55)}${wolke(1330, 420, 1.35, -8)}${wolke(-380, 470, 1, -33)}${wolke(1850, 520, 1.1, -62)}</g></g>
 <g class="lage" data-t="5"><path class="hoch" style="animation-delay:.1s" fill="var(--fern)" d="M-620 760 L-500 696 L-380 726 L-250 648 L-140 716 L-60 740 L70 690 L160 716 L300 632 L420 700 L540 652 L680 712 L820 640 L980 700 L1120 640 L1290 690 L1420 612 L1540 676 L1660 640 L1780 694 L1900 632 L2040 702 L2220 650 L2220 900 L-620 900Z"/></g>
-<g class="lage" data-t="10"><path class="hoch" style="animation-delay:.22s" fill="var(--mitte)" d="M-620 770 C-480 720 -380 790 -250 760 C-160 742 -120 806 -60 800 C60 752 110 732 210 742 C330 754 380 690 480 712 C600 738 700 770 820 742 C1000 700 1260 760 1390 688 C1470 648 1560 720 1660 700 C1760 684 1860 760 1980 722 C2060 698 2140 744 2220 720 L2220 900 L-620 900Z"/></g>
+<g class="lage" data-t="10"><path class="hoch" style="animation-delay:.22s" fill="var(--mitte)" d="M-620 770 C-480 720 -380 790 -250 760 C-160 742 -120 806 -60 800 C60 752 110 732 210 742 C330 754 380 690 480 712 C600 738 700 770 820 742 C1000 700 1260 760 1390 688 C1470 648 1560 720 1660 700 C1760 684 1860 760 1980 722 C2060 698 2140 744 2220 720 L2220 900 L-620 900Z"/><g id="dorf" fill="#ffd56b">${[[-210, 772], [-196, 778], [-178, 770], [296, 764], [309, 758], [322, 766], [338, 757], [352, 765], [369, 760], [1576, 726], [1590, 732], [1606, 725], [1846, 758], [1860, 764]].map(([a, b], i) => `<rect class="licht" style="animation-delay:${-i * .9}s" x="${a}" y="${b}" width="6" height="6" rx="1.5"/>`).join('')}</g></g>
 <g class="lage" data-t="16"><g class="hoch" style="animation-delay:.34s">
- <path fill="var(--berg)" d="${druck(BERG)}"/><path fill="var(--schatten)" d="${druck(SCHATTEN)}"/><path fill="var(--schnee)" d="${druck(SCHNEE)}"/>
+ <path fill="var(--berg)" d="${druck(BERG)}"/><path fill="url(#hanglicht)" d="${druck(BERG)}"/><path fill="var(--schatten)" d="${druck(SCHATTEN)}"/><path fill="var(--schnee)" d="${druck(SCHNEE)}"/>
  <path fill="var(--schatten)" opacity=".45" d="${druck('M720 545 C780 590 760 640 820 690 C780 660 700 640 640 700 C660 640 690 590 720 545Z M860 420 C900 470 880 520 930 560 C890 540 850 530 800 580 C820 520 840 470 860 420Z')}"/>
+ <path fill="#fff" opacity=".1" d="${druck('M1050 250 C1000 330 950 400 965 470 C975 520 930 560 945 640 C905 590 915 530 905 480 C895 420 960 330 1050 250Z M1100 340 C1080 420 1120 470 1090 560 C1075 610 1110 660 1100 740 C1060 680 1050 620 1060 560 C1072 480 1050 420 1100 340Z')}"/>
+ <path fill="url(#dunst)" d="${druck('M560 720 C640 610 640 610 720 545 L1420 545 C1500 640 1600 730 1720 830 L380 830 Z')}"/>
+ <path fill="var(--vor)" d="${druck(VORBERG)}"/><path fill="var(--schatten)" opacity=".3" d="${druck(VORSCHATTEN)}"/><path fill="url(#hanglicht)" opacity=".6" d="${druck(VORBERG)}"/>
  </g></g>
 <g class="lage" data-t="20"><g class="hoch" style="animation-delay:.46s">${hinten}</g></g>
 <g class="lage" data-t="24"><g class="hoch" style="animation-delay:.56s">
  <path fill="var(--huegel)" d="M-620 806 C-440 784 -240 850 -60 824 C120 782 330 806 560 826 C820 850 1180 836 1660 790 C1840 772 2020 806 2220 784 L2220 1240 L-620 1240Z"/>
- <g id="huette" transform="translate(-92 -2)"><path fill="#7a4a35" d="M196 776h78v44h-78z"/><path fill="#5c3527" d="M244 776h30v44h-30z"/><path fill="var(--dach)" d="M184 780l51-40 51 40-8 7-43-33-43 33z"/><path fill="#5c3527" d="M256 742h11v18h-11z"/><rect id="fenster" x="206" y="790" width="20" height="16" rx="2"/><path fill="#3d2219" d="M249 794h15v26h-15z"/>
+ <path fill="url(#hanglicht)" opacity=".5" d="M-620 806 C-440 784 -240 850 -60 824 C120 782 330 806 560 826 C820 850 1180 836 1660 790 C1840 772 2020 806 2220 784 L2220 1240 L-620 1240Z"/>
+ <g fill="none" stroke="var(--schatten)" stroke-width="5" stroke-linecap="round" opacity=".16"><path d="M430 872c90 14 170 12 250 0M760 892c120 12 240 8 330-8M1180 868c90 6 170-2 240-14M260 906c60 10 120 10 170 4"/></g>
+ <g id="reh" data-spiel="reh" transform="translate(1176 872)"><rect x="-50" y="-92" width="104" height="98" fill="transparent"/><g class="rehkoerper"><ellipse cy="2" rx="34" ry="4" fill="var(--schatten)" opacity=".3"/><g stroke="#6d452d" stroke-width="4.200" stroke-linecap="round" fill="none"><path d="M-20 -28L-22 -14L-20 0M18 -28L17 -14L19 0"/><path stroke="#8a5a3c" d="M-13 -28L-12 -14L-14 0M11 -28L12 -14L10 0"/></g><path fill="#96643f" d="M-28 -36C-26 -48 -10 -47 4 -46C14 -46 20 -48 24 -42C27 -32 20 -24 10 -24H-16C-26 -24 -30 -28 -28 -36Z"/><path d="M-27 -41l-6 5" stroke="#fff" stroke-width="6" stroke-linecap="round"/><path fill="#fff" opacity=".25" d="M-16 -25h26c4 0 7-2 9-4c-12 2-26 2-38 0c0 2 1 4 3 4z"/><g class="rehkopf"><path fill="#96643f" d="M12 -38L22 -62C24 -69 32 -70 36 -65L45 -60C47 -58 46 -54 42 -54L32 -53L25 -34Z"/><path fill="#7d5234" d="M24 -65C16 -70 12 -70 10 -68C13 -63 18 -61 24 -61Z"/><path d="M28 -67C27 -76 22 -80 18 -82M25 -76L30 -82M33 -67C36 -76 41 -78 46 -79M37 -74L36 -82" stroke="#5a3a26" stroke-width="2.600" stroke-linecap="round" fill="none"/><circle cx="35" cy="-61" r="1.900" fill="#1c1208"/><circle cx="45" cy="-58" r="1.800" fill="#1c1208"/></g></g></g>
+ <g id="schneemann" data-spiel="schneemann" transform="translate(352 906) scale(1.12)"><ellipse cy="2" rx="26" ry="5" fill="var(--schatten)" opacity=".3"/><circle cy="-13" r="17" fill="#fff"/><circle cy="-39" r="12" fill="#fff"/><path d="M10 -13a17 17 0 0 1-20 16a17 17 0 0 0 26-22z" fill="#b9cfe2" opacity=".7"/><circle cx="-4" cy="-41" r="1.700" fill="#1c2b45"/><circle cx="5" cy="-41" r="1.700" fill="#1c2b45"/><path d="M1 -38l13 3l-13 2z" fill="#ff8a3c"/><path d="M-12 -30q12 7 24 0" stroke="#e4492b" stroke-width="5" fill="none" stroke-linecap="round"/><path d="M12 -31l5 14" stroke="#e4492b" stroke-width="4.500" stroke-linecap="round"/><g class="hut"><path d="M-14 -49h28" stroke="#1c2b45" stroke-width="4" stroke-linecap="round"/><path d="M-9 -50v-15h18v15z" fill="#1c2b45"/><path d="M-9 -53h18" stroke="#ffb03b" stroke-width="3"/></g><path d="M-15 -20l-16 -10M15 -20l15 -12" stroke="#5a3a26" stroke-width="2.600" stroke-linecap="round"/></g>
+ <g id="huette" data-spiel="huette" transform="translate(-92 -2)"><ellipse id="huettenschein" cx="216" cy="826" rx="86" ry="16" fill="#ffd56b" opacity="0"/><path fill="#7a4a35" d="M196 776h78v44h-78z"/><path fill="#5c3527" d="M244 776h30v44h-30z"/><path fill="var(--dach)" d="M184 780l51-40 51 40-8 7-43-33-43 33z"/><path fill="#5c3527" d="M256 742h11v18h-11z"/><rect id="fenster" x="206" y="790" width="20" height="16" rx="2"/><path d="M216 790v16M206 798h20" stroke="#5c3527" stroke-width="2"/><path fill="#3d2219" d="M249 794h15v26h-15z"/><g stroke="#5c3527" stroke-width="1.500" opacity=".5"><path d="M196 786h48M196 812h48"/></g><g id="kette">${[190, 202, 214, 226, 238, 250, 262, 274].map((a, i) => `<circle class="birne" style="animation-delay:${-i * .37}s" cx="${a + 4}" cy="${782 - (i < 4 ? i : 7 - i) * 8.500 + 5}" r="2.700" fill="${['#ffd35c', '#ff6a45', '#7fe0c0', '#ff9ec4'][i % 4]}"/>`).join('')}</g>
  <circle class="rauch" cx="262" cy="734" r="8" fill="#fff"/><circle class="rauch" style="animation-delay:1.7s" cx="262" cy="734" r="8" fill="#fff"/><circle class="rauch" style="animation-delay:3.3s" cx="262" cy="734" r="8" fill="#fff"/></g></g></g>
 <g class="lage" data-t="16"><g class="hoch" style="animation-delay:.34s">
+ <g fill="none" stroke-linecap="round" stroke-linejoin="round"><path stroke="var(--schatten)" stroke-width="17" opacity=".34" transform="translate(0 6)" d="${druck(WEG)}"/><path stroke="var(--schnee)" stroke-width="15" opacity=".3" d="${druck(WEG)}"/></g>
+ <g>${[[598, 60, 846], [630, 46, 842], [664, 34, 838], [836, 56, 840], [868, 42, 836], [1012, 40, 806], [936, 50, 838]].map(([a, h, g]) => tanne(a, h, g, '--wald')).join('')}</g>
  <path id="wegleer" fill="none" stroke="#fff" stroke-opacity=".8" stroke-width="5" stroke-linecap="round" stroke-dasharray="1 13" d="${druck(WEG)}"/>
  <clipPath id="imschnee"><path d="${druck(SCHNEE)}"/></clipPath><path clip-path="url(#imschnee)" fill="none" stroke="var(--schatten)" stroke-width="5" stroke-linecap="round" stroke-dasharray="1 13" d="${druck(WEG)}"/>
  <path id="weg" fill="none" stroke="#ffb03b" stroke-width="8" stroke-linecap="round" d="${druck(WEG)}"/>
  <g id="lager"></g>
- <g id="fahne" transform="translate(1120 ${y(180)})"><path d="M0 2V-66" stroke="#fff" stroke-width="5" stroke-linecap="round"/><path id="tuch" fill="#ff6a45"/></g>
- <g id="wanderer"><g class="figur"><g transform="translate(0 -2)">
+ <g id="fahne" data-spiel="fahne" transform="translate(1120 ${y(180)})"><rect x="-16" y="-76" width="88" height="84" fill="transparent"/><path d="M0 2V-66" stroke="#fff" stroke-width="5" stroke-linecap="round"/><path id="tuch" fill="#ff6a45"/></g>
+ <g id="wanderer" data-spiel="wanderer"><rect x="-30" y="-76" width="60" height="82" fill="transparent"/><g class="figur"><g transform="translate(0 -2)">
   <path class="bein" d="M-3 -19V0h6" fill="none" stroke="#1c2b45" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/><path class="bein b" d="M3 -19V0h6" fill="none" stroke="#2c4066" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/>
   <g class="atmet"><rect x="-19" y="-44" width="14" height="24" rx="6" fill="#ffb03b"/><rect x="-19" y="-48" width="14" height="7" rx="3.5" fill="#1f8f8f"/><rect x="-8" y="-45" width="17" height="28" rx="8" fill="#e4492b"/><circle cx="2" cy="-54" r="9" fill="#ffd9b8"/><path d="M-8 -56c0-13 20-13 20 0z" fill="#1c2b45"/><path d="M3 -36l13 9" stroke="#e4492b" stroke-width="5.5" stroke-linecap="round"/><path d="M17 -33l5 33" stroke="#7a4a35" stroke-width="3" stroke-linecap="round"/></g></g></g></g>
 </g></g>
@@ -90,7 +108,7 @@ const Szene = (() => {
 <g id="gipfeltext" class="lage" data-t="16"></g>`;
     weg = svg.querySelector('#weg'); laenge = weg.getTotalLength();
     weg.style.strokeDasharray = laenge; weg.style.strokeDashoffset = laenge;
-    svg.querySelector('#lager').innerHTML = LAGER.map((p, i) => { const q = weg.getPointAtLength(laenge * p); return `<g class="lagerplatz" data-lager="${i}" data-p="${p}" transform="translate(${q.x} ${q.y - 6})"><circle cy="-12" r="34" fill="transparent"/><g class="glut"><circle cx="25" cy="-9" r="30" fill="#ffb03b" opacity=".28"/></g><path d="M-17 0L0 -25L17 0z" fill="#fff"/><path class="tuer" d="M-6 0L0 -12L6 0z" fill="#8aa0ad"/><g class="flamme" transform="translate(27 0)"><path d="M-9 0L9 -4M9 0L-9 -4" stroke="#5a3524" stroke-width="4" stroke-linecap="round"/><path class="zunge" fill="#ff7a3c" d="M-8 -3C-11 -13 -2 -16 -2 -25C6 -19 10 -12 8 -3z"/><path class="zunge b" fill="#ffd35c" d="M-4 -3C-6 -9 0 -11 0 -17C4 -12 6 -8 4 -3z"/></g></g>`; }).join('');
+    svg.querySelector('#lager').innerHTML = LAGER.map((p, i) => { const q = weg.getPointAtLength(laenge * p); return `<g class="lagerplatz" data-lager="${i}" data-p="${p}" transform="translate(${q.x} ${q.y - 3})"><circle cy="-12" r="34" fill="transparent"/><path fill="var(--schatten)" opacity=".4" d="M-26 4C-14 11 26 12 44 4C30 1 -14 1 -26 4Z"/><path fill="var(--schnee)" opacity=".85" d="M-25 3C-16 -3 -4 -3 6 -3C22 -3 34 -2 42 3C28 7 -12 7 -25 3Z"/><g class="glut"><circle cx="25" cy="-9" r="30" fill="#ffb03b" opacity=".28"/></g><g class="zelt"><path d="M-21 2L0 -30L21 2z" fill="#fff"/><path d="M0 -30L21 2H7z" fill="#c9d6e2"/><path class="tuer" d="M-8 2L0 -15L8 2z" fill="#8aa0ad"/><path d="M0 -30V-37" stroke="#ffb03b" stroke-width="2.500" stroke-linecap="round"/><path d="M0 -37l9 3l-9 3z" fill="#ff6a45"/></g><g class="flamme" transform="translate(27 0)"><path d="M-9 0L9 -4M9 0L-9 -4" stroke="#5a3524" stroke-width="4" stroke-linecap="round"/><path class="zunge" fill="#ff7a3c" d="M-8 -3C-11 -13 -2 -16 -2 -25C6 -19 10 -12 8 -3z"/><path class="zunge b" fill="#ffd35c" d="M-4 -3C-6 -9 0 -11 0 -17C4 -12 6 -8 4 -3z"/></g></g>`; }).join('');
     stelle(0);
   }
   function stelle(p) {
@@ -111,12 +129,14 @@ const Szene = (() => {
     const p = phase(), f = FARBEN[p], kalt = [11, 12, 1, 2, 3, 4].includes(monat()), gruen = kalt ? fruehling() : 1, winter = gruen < .4, st = kopf.style;
     const art = wetterCode === null ? '' : wetterCode >= 95 ? 'gewitter' : wetterCode >= 85 || (wetterCode >= 71 && wetterCode <= 77) ? 'schnee' : wetterCode >= 51 ? 'regen' : wetterCode >= 45 ? 'nebel' : wetterCode === 3 ? 'wolken' : wetterCode === 0 ? 'klar' : 'heiter';
     for (const k in f) st.setProperty('--' + (k === 'ink' ? 'himmel-ink' : k), f[k]);
+    st.setProperty('--vor', misch(misch(f.berg, f.huegelW, .42), misch(f.berg, f.huegel, .62), gruen)); kopf.dataset.phase = p; kopf.dataset.winter = winter ? 1 : 0;
+    for (const [q, an] of [['#dorf', p === 'nacht' || p === 'abend'], ['#schneemann', winter], ['#kette', [12, 1].includes(monat())]]) svg.querySelector(q).style.display = an ? '' : 'none';
     st.setProperty('--huegel', misch(f.huegelW, monat() >= 9 && monat() <= 10 ? misch(f.huegel, '#c98a3a', .45) : f.huegel, gruen));
     svg.querySelectorAll('.blume').forEach(b => { b.style.display = gruen > +b.dataset.ab && monat() < 10 ? '' : 'none'; });
     svg.querySelector('#nebel').style.opacity = art === 'nebel' ? (p === 'nacht' ? .16 : .42) : 0;
     st.setProperty('--dach', winter ? (p === 'nacht' ? '#dbe8f6' : '#ffffff') : '#a34a32');
     svg.querySelector('#sterne').style.opacity = p === 'nacht' ? 1 : p === 'abend' ? .35 : 0;
-    svg.querySelector('#krater').style.opacity = p === 'nacht' ? 1 : 0;
+    svg.querySelector('#krater').style.opacity = p === 'nacht' ? 1 : 0; svg.querySelector('#scheibe').style.opacity = p === 'nacht' ? .16 : 1; svg.querySelector('#huettenschein').style.opacity = p === 'nacht' || p === 'abend' ? .3 : 0;
     svg.querySelector('#wolken').style.opacity = (p === 'nacht' ? .13 : p === 'abend' ? .3 : .85) * ({ klar: .15, heiter: .8, '': 1 }[art] ?? 1.15);
     if (['regen', 'gewitter', 'wolken', 'schnee', 'nebel'].includes(art)) svg.querySelector('#sterne').style.opacity = p === 'nacht' ? .3 : 0;
     svg.querySelector('#gestirn').style.opacity = ['regen', 'gewitter', 'schnee'].includes(art) ? .25 : art === 'wolken' || art === 'nebel' ? .55 : 1;
@@ -149,7 +169,7 @@ const Szene = (() => {
       if (neu === art) return; art = neu; const n = art === 'schnee' ? 110 : art ? 150 : 0;
       flocken = Array.from({ length: n }, () => ({ x: Math.random(), y: Math.random(), r: 1 + Math.random() * 2.4, v: art === 'schnee' ? .00035 + Math.random() * .0007 : .011 + Math.random() * .006, s: Math.random() * 6 }));
     };
-    kopf.addEventListener('pointermove', e => { mx = e.clientX / innerWidth - .5; my = e.clientY / innerHeight - .5; });
+    neige = (x, y) => { mx = x; my = y; }; kopf.addEventListener('pointermove', e => { if (e.pointerType !== 'mouse') return; mx = e.clientX / innerWidth - .5; my = e.clientY / innerHeight - .5; });
     const sichtWaechter = new IntersectionObserver(e => { const war = sichtbar; sichtbar = e[0].isIntersecting; if (sichtbar && !war) requestAnimationFrame(bild); }); sichtWaechter.observe(kopf);
     function bild(t) {
       if (!sichtbar || still) return;
@@ -173,5 +193,5 @@ const Szene = (() => {
   function lager(faecher) { svg.querySelectorAll('.lagerplatz').forEach((l, i) => { const f = faecher[i]; l.style.display = f ? '' : 'none'; if (!f) return; l.dataset.fach = f.nr; l.dataset.tipp = f.tipp; l.classList.toggle('brennt', f.fertig); }); }
   function wetter(code, w = 0) { if (url.get('wetter')) code = +url.get('wetter'); if (code === wetterCode && w === wind) return; wetterCode = code ?? null; wind = w; himmel(wunsch()); }
   function pause(an) { if (an === still) return; still = an; if (!an) weiter?.(); }
-  return { himmel, geheZu, gipfeltext, phase, stunde: jetzt, lager, wetter, fruehling, pause };
+  return { himmel, geheZu, gipfeltext, phase, stunde: jetzt, lager, wetter, fruehling, pause, mondform, neige: (x, y) => neige(x, y) };
 })();
